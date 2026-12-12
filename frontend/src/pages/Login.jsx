@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
+import { buildApiUrl } from '../utils/api';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -18,13 +19,19 @@ const Login = () => {
     setLoading(true);
 
     try {
-      const response = await fetch('/api/auth/login', {
+      const response = await fetch(buildApiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
       });
 
-      const data = await response.json();
+      const text = await response.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = { message: text };
+      }
 
       if (response.ok) {
         localStorage.setItem('token', data.token);
@@ -35,7 +42,7 @@ const Login = () => {
       } else {
         setError(data.message || 'Invalid email or password.');
       }
-    } catch (err) {
+    } catch {
       setError('Unable to connect to the server. Please try again.');
     } finally {
       setLoading(false);

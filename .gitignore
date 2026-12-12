@@ -20,4 +20,5 @@ target/
 
 # Logs
 *.log
-*.json
+out*.json
+output*.json

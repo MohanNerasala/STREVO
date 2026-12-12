@@ -1,6 +1,30 @@
+const rawApiUrl = (import.meta.env.VITE_API_URL || '').trim();
+export const API_BASE_URL = rawApiUrl.replace(/\/+$/, '').replace(/\/api$/, '');
+
+export const buildApiUrl = (endpoint) => {
+  if (!endpoint) return API_BASE_URL;
+  if (/^https?:\/\//i.test(endpoint)) return endpoint;
+  const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  return `${API_BASE_URL}${normalizedEndpoint}`;
+};
+
+const parseResponseBody = async (response) => {
+  if (response.status === 204 || response.headers.get('content-length') === '0') {
+    return null;
+  }
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { message: text };
+  }
+};
+
 export const fetchApi = async (endpoint, options = {}, isRetry = false) => {
-  let token = localStorage.getItem('token');
-  
+  const token = localStorage.getItem('token');
+  const url = buildApiUrl(endpoint);
+
   const defaultHeaders = {
     'Content-Type': 'application/json',
   };
@@ -18,29 +42,34 @@ export const fetchApi = async (endpoint, options = {}, isRetry = false) => {
   };
 
   try {
-    let response = await fetch(endpoint, config);
-    
+    let response = await fetch(url, config);
+
     // Handle Token Expiry (401/403)
     const isAuthEndpoint = endpoint.includes('/api/auth/login') || endpoint.includes('/api/auth/register');
     if (!isRetry && !isAuthEndpoint && (response.status === 401 || response.status === 403)) {
       const refreshToken = localStorage.getItem('refreshToken');
       if (refreshToken) {
         try {
-          const refreshRes = await fetch('/api/auth/refresh', {
+          const refreshRes = await fetch(buildApiUrl('/api/auth/refresh'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ refreshToken })
           });
-          
+
           if (refreshRes.ok) {
             const data = await refreshRes.json();
             localStorage.setItem('token', data.token);
             if (data.refreshToken) localStorage.setItem('refreshToken', data.refreshToken);
-            
+
             // Retry the original request with the new token
-            const newConfig = { ...config };
-            newConfig.headers['Authorization'] = `Bearer ${data.token}`;
-            response = await fetch(endpoint, newConfig);
+            const newConfig = {
+              ...config,
+              headers: {
+                ...config.headers,
+                Authorization: `Bearer ${data.token}`,
+              },
+            };
+            response = await fetch(url, newConfig);
           } else {
             // Refresh token is invalid/expired
             localStorage.removeItem('token');
@@ -49,7 +78,7 @@ export const fetchApi = async (endpoint, options = {}, isRetry = false) => {
             window.dispatchEvent(new Event('authChanged'));
             throw new Error('Session expired. Please log in again.');
           }
-        } catch (refreshErr) {
+        } catch {
           localStorage.removeItem('token');
           localStorage.removeItem('refreshToken');
           localStorage.removeItem('user');
@@ -59,18 +88,13 @@ export const fetchApi = async (endpoint, options = {}, isRetry = false) => {
       }
     }
 
-    // For delete or empty responses
-    if (response.status === 204 || response.headers.get('content-length') === '0') {
-      return { success: response.ok };
+    const data = await parseResponseBody(response);
+
+    if (!response.ok) {
+      throw new Error(data?.message || `API request failed (${response.status})`);
     }
 
-    const data = await response.json();
-    
-    if (!response.ok) {
-      throw new Error(data.message || 'API request failed');
-    }
-    
-    return data;
+    return data ?? { success: true };
   } catch (error) {
     console.error('API Error:', error);
     throw error;

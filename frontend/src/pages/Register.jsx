@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
+import { buildApiUrl } from '../utils/api';
 
 const Register = () => {
   const navigate = useNavigate();
@@ -18,13 +19,19 @@ const Register = () => {
     setLoading(true);
 
     try {
-      const response = await fetch('/api/auth/register', {
+      const response = await fetch(buildApiUrl('/api/auth/register'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
       });
 
-      const data = await response.json().catch(() => null) || {};
+      const text = await response.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = { message: text };
+      }
 
       if (response.ok) {
         if (data.token) {
@@ -35,11 +42,9 @@ const Register = () => {
         window.dispatchEvent(new Event('authChanged'));
         navigate('/');
       } else {
-        // Backend returns plain string error sometimes based on AuthController
-        const errorText = await response.text().catch(() => 'Registration failed.');
-        setError(data.message || errorText || 'Registration failed. Email might already exist.');
+        setError(data.message || text || 'Registration failed. Email might already exist.');
       }
-    } catch (err) {
+    } catch {
       setError('Unable to connect to the server. Please try again.');
     } finally {
       setLoading(false);
