@@ -10,6 +10,7 @@ import com.auratrends.ecommerce.repository.ProductRepository;
 import com.auratrends.ecommerce.repository.UserRepository;
 import com.auratrends.ecommerce.repository.WishlistItemRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -20,6 +21,9 @@ import java.util.List;
 
 @Component
 public class DataSeeder implements CommandLineRunner {
+
+    @Value("${app.seed.admin-password:change-me-admin-password}")
+    private String adminSeedPassword;
 
     @Autowired
     private ProductRepository productRepository;
@@ -55,7 +59,7 @@ public class DataSeeder implements CommandLineRunner {
         User admin = User.builder()
                 .fullName("Admin User")
                 .email("admin@auratrends.com")
-                .passwordHash(passwordEncoder.encode("Mohan**@0987"))
+                .passwordHash(passwordEncoder.encode(adminSeedPassword))
                 .role(Role.ADMIN)
                 .build();
 
